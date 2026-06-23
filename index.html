@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Function Call Demo</title>
+<style>
+:root {
+  --bg: #f5f6fa;
+  --card: #fff;
+  --text: #1a1a2e;
+  --sub: #6b7280;
+  --primary: #3370FF;
+  --primary-light: #e8f0ff;
+  --ok: #16a34a;
+  --warn: #ea580c;
+  --danger: #dc2626;
+  --border: #e5e7eb;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(0,0,0,.08);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+.header { background:var(--card); border-bottom:1px solid var(--border); padding:16px 24px; display:flex; align-items:center; gap:12px; }
+.header h1 { font-size:18px; }
+.header .badge { font-size:11px; background:var(--primary-light); color:var(--primary); padding:2px 8px; border-radius:4px; font-weight:500; }
+
+.container { max-width:900px; margin:24px auto; padding:0 24px; display:grid; grid-template-columns:1fr 380px; gap:24px; }
+@media (max-width:800px) { .container { grid-template-columns:1fr; } }
+
+/* Chat Panel */
+.chat-panel { background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); display:flex; flex-direction:column; height:520px; }
+.chat-header { padding:14px 18px; border-bottom:1px solid var(--border); font-weight:600; font-size:14px; display:flex; gap:8px; align-items:center; }
+.chat-body { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
+.chat-footer { padding:12px 14px; border-top:1px solid var(--border); }
+
+.quick-btns { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+.quick-btns button { font-size:11px; padding:4px 10px; border:1px solid var(--border); border-radius:14px; background:var(--bg); cursor:pointer; color:var(--text); white-space:nowrap; }
+.quick-btns button:hover { background:var(--primary-light); border-color:var(--primary); color:var(--primary); }
+
+.input-row { display:flex; gap:8px; }
+.input-row input { flex:1; padding:8px 12px; border:1px solid var(--border); border-radius:8px; font-size:13px; outline:none; }
+.input-row input:focus { border-color:var(--primary); }
+.input-row button { padding:8px 14px; background:var(--primary); color:#fff; border:none; border-radius:8px; cursor:pointer; font-size:13px; font-weight:500; }
+
+.msg { max-width:90%; padding:10px 14px; border-radius:12px; font-size:13px; line-height:1.6; animation:fadeIn .25s; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+.msg.user { align-self:flex-end; background:var(--primary); color:#fff; }
+.msg.agent { align-self:flex-start; background:var(--bg); border:1px solid var(--border); }
+.msg.agent .think { font-size:11px; color:var(--sub); margin-bottom:6px; padding-bottom:6px; border-bottom:1px dashed var(--border); }
+.msg.agent .think .fn-name { font-weight:600; color:var(--primary); background:var(--primary-light); padding:1px 5px; border-radius:3px; }
+.msg.blocked { background:#fef2f2; border-color:#fecaca; color:var(--danger); }
+.msg.system { align-self:center; font-size:11px; color:var(--sub); background:transparent; padding:4px; }
+
+/* Info Panel */
+.info-panel { display:flex; flex-direction:column; gap:16px; }
+
+.info-card { background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px; }
+.info-card h3 { font-size:13px; margin-bottom:10px; color:var(--sub); }
+.fn-list { display:flex; flex-direction:column; gap:8px; }
+.fn-item { padding:10px 12px; background:var(--bg); border-radius:8px; font-size:12px; border-left:3px solid var(--primary); }
+.fn-item .fn-name { font-weight:600; color:var(--primary); }
+.fn-item .fn-desc { color:var(--sub); margin-top:2px; font-size:11px; }
+.fn-item .fn-params { color:var(--text); font-size:10px; margin-top:4px; opacity:.6; }
+
+.layers { display:flex; flex-direction:column; gap:6px; }
+.layer { display:flex; gap:8px; align-items:flex-start; font-size:12px; padding:8px 10px; border-radius:6px; }
+.layer.l1 { background:#dcfce7; }
+.layer.l2 { background:#fef9c3; }
+.layer.l3 { background:#e0f2fe; }
+.layer .layer-num { width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0; }
+.layer.l1 .layer-num { background:var(--ok); }
+.layer.l2 .layer-num { background:var(--warn); }
+.layer.l3 .layer-num { background:var(--primary); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🤖 Agent Function Call Demo</h1>
+  <span class="badge">PM 实战</span>
+  <span style="font-size:12px;color:var(--sub);margin-left:auto">模拟食安管理助手</span>
+</div>
+
+<div class="container">
+
+  <!-- Chat -->
+  <div class="chat-panel">
+    <div class="chat-header">💬 食安智能助手</div>
+    <div class="chat-body" id="chatBody"></div>
+    <div class="chat-footer">
+      <div class="quick-btns" id="quickBtns"></div>
+      <div class="input-row">
+        <input id="chatInput" placeholder="试试：今天晨检完成率怎么样？" onkeydown="if(event.key==='Enter')send()">
+        <button onclick="send()">发送</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info -->
+  <div class="info-panel">
+    <div class="info-card">
+      <h3>📋 已注册的函数（Agent 能做什么）</h3>
+      <div class="fn-list" id="fnList"></div>
+    </div>
+    <div class="info-card">
+      <h3>🛡 三层边界防护</h3>
+      <div class="layers">
+        <div class="layer l1">
+          <div class="layer-num">1</div>
+          <div>函数描述互斥：每个函数职责唯一、描述具体带参数示例</div>
+        </div>
+        <div class="layer l2">
+          <div class="layer-num">2</div>
+          <div>System Prompt 兜底：角色设定 + 越界标准回复 + 不编造</div>
+        </div>
+        <div class="layer l3">
+          <div class="layer-num">3</div>
+          <div>UI 引导：快捷按钮 + 能力说明 → 用户知道能问什么</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== 函数定义（PM 的活） =====
+const FUNCTIONS = [
+  {
+    name: 'getMorningCheckRate',
+    desc: '查询食堂今日晨检完成率，返回完成百分比和未完成人员',
+    params: 'canteen: 食堂名称，如"第一食堂"',
+    demoData: (canteen) => ({
+      rate: Math.floor(Math.random()*40+60),
+      total: 24,
+      done: Math.floor(Math.random()*8+16),
+      undone: ['赵帮厨','钱厨工'][Math.floor(Math.random()*2)]
+    })
+  },
+  {
+    name: 'getSampleFridgeStatus',
+    desc: '查询食堂所有留样冰箱温度、运行状态、样品留存天数',
+    params: 'canteen: 食堂名称',
+    demoData: (canteen) => ({
+      fridges: [
+        { id:'A-01', temp: (Math.random()*3+2).toFixed(1)+'°C', status:'正常', days: Math.floor(Math.random()*2+1) },
+        { id:'A-02', temp: (Math.random()*8).toFixed(1)+'°C', status: Math.random()>0.7?'温度偏高':'正常', days: Math.floor(Math.random()*2+1) }
+      ]
+    })
+  },
+  {
+    name: 'getInspectionAnomalies',
+    desc: '查询本月巡检异常项数量和整改状态',
+    params: 'canteen: 食堂名称',
+    demoData: (canteen) => ({
+      totalChecks: 32,
+      anomalies: Math.floor(Math.random()*5),
+      rectified: Math.floor(Math.random()*3+1),
+      pending: Math.floor(Math.random()*2)
+    })
+  },
+  {
+    name: 'getViolationRecords',
+    desc: '查询明厨亮灶违规记录（未戴口罩/帽子、抽烟等）',
+    params: 'canteen: 食堂名称, period: "today"/"week"/"month"',
+    demoData: (canteen, period) => ({
+      total: period==='today'?Math.floor(Math.random()*3):period==='week'?Math.floor(Math.random()*8+2):Math.floor(Math.random()*20+5),
+      types: { noMask: Math.floor(Math.random()*3), noHat: Math.floor(Math.random()*2), smoking: Math.floor(Math.random()*1) }
+    })
+  }
+];
+
+// ===== 模拟的词匹配（Demo 用关键词匹配代替 LLM 判断） =====
+function matchFunction(question) {
+  const q = question.toLowerCase();
+  const matches = [];
+
+  for (const fn of FUNCTIONS) {
+    let score = 0;
+    if (/晨检|晨间检查|完成率|未完成/.test(q) && fn.name.includes('MorningCheck')) score = 5;
+    if (/冰箱|留样|温度|冷藏/.test(q) && fn.name.includes('Fridge')) score = 5;
+    if (/巡检|检查异常|整改/.test(q) && fn.name.includes('Inspection')) score = 5;
+    if (/违规|明厨亮灶|未戴|抽烟|口罩|帽子/.test(q) && fn.name.includes('Violation')) score = 5;
+
+    // 整体查询
+    if (/食安|整体|全面|综合|情况/.test(q) && !/晨检|冰箱|巡检|违规/.test(q)) {
+      // 返回全部
+      return { type: 'all', functions: FUNCTIONS };
+    }
+
+    if (score > 0) matches.push({ fn, score });
+  }
+
+  matches.sort((a,b) => b.score - a.score);
+  return matches.length > 0 ? { type: 'single', match: matches[0].fn } : { type: 'none' };
+}
+
+// ===== 越界检测 =====
+const BLOCKED_PATTERNS = [
+  { pattern: /好吃|难吃|味道|菜怎么样|厨师手艺/, reason: '主观评价，AI 没法判断菜品口味' },
+  { pattern: /着火|火灾|消防|灭火/, reason: '属于安防系统，不是食安范围' },
+  { pattern: /美女|帅哥|谈恋爱|对象/, reason: '与食安管理无关' },
+  { pattern: /股票|彩票|天气|新闻/, reason: '非食安管理问题' },
+  { pattern: /骂|傻|笨|蠢/, reason: '不文明用语，不处理' },
+];
+
+function checkBlocked(question) {
+  for (const bp of BLOCKED_PATTERNS) {
+    if (bp.pattern.test(question)) return bp.reason;
+  }
+  return null;
+}
+
+// ===== 渲染 =====
+function renderFunctions() {
+  document.getElementById('fnList').innerHTML = FUNCTIONS.map(f => `
+    <div class="fn-item">
+      <div class="fn-name">🔧 ${f.name}</div>
+      <div class="fn-desc">${f.desc}</div>
+      <div class="fn-params">参数：${f.params}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('quickBtns').innerHTML = [
+    '今日晨检完成率',
+    '冰箱温度正常吗',
+    '本月巡检异常',
+    '最近违规记录',
+    '整体食安情况'
+  ].map(q => `<button onclick="askQuick('${q}')">${q}</button>`).join('');
+}
+
+function addMsg(type, content, meta) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + type;
+  if (meta) {
+    el.innerHTML = '<div class="think">' + meta + '</div>' + content;
+  } else {
+    el.textContent = content;
+  }
+  document.getElementById('chatBody').appendChild(el);
+  el.scrollIntoView({ behavior: 'smooth' });
+}
+
+function send() {
+  const input = document.getElementById('chatInput');
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = '';
+
+  addMsg('user', q);
+
+  // 1. 越界检测
+  const blocked = checkBlocked(q);
+  if (blocked) {
+    addMsg('agent blocked', '❌ 我是食安管理助手，只能帮你查询食安相关信息。\n\n' + blocked + '。',
+      '🧠 Agent 判断：越界 → System Prompt 拦截');
+    return;
+  }
+
+  // 2. 函数匹配
+  const result = matchFunction(q);
+
+  if (result.type === 'none') {
+    addMsg('agent blocked', '🤔 你的问题不在我目前的能力范围内。\n\n试试问我：晨检完成率、冰箱温度、巡检异常、违规记录。',
+      '🧠 Agent 判断：未匹配到任何函数');
+    return;
+  }
+
+  // 3. 调用函数 & 生成结果
+  if (result.type === 'all') {
+    const fns = result.functions;
+    addMsg('system', '🔍 Agent 分析："食安整体情况" → 匹配全部 ' + fns.length + ' 个函数');
+
+    let report = '📊 **食安整体情况报告**\n\n';
+    for (const fn of fns) {
+      const data = fn.demoData('第一食堂');
+      if (fn.name.includes('MorningCheck')) {
+        report += `✅ 晨检：完成率 ${data.rate}%（${data.done}/${data.total}），未完成：${data.undone}\n`;
+      } else if (fn.name.includes('Fridge')) {
+        const bad = data.fridges.filter(f=>f.status!=='正常');
+        report += `${bad.length>0?'⚠️':'✅'} 留样冰箱：${data.fridges.length}台，${bad.length>0?bad.map(f=>f.id+' '+f.status).join('、'):'全部正常'}\n`;
+      } else if (fn.name.includes('Inspection')) {
+        report += `${data.anomalies>0?'⚠️':'✅'} 巡检：${data.anomalies}项异常，${data.rectified}项已整改，${data.pending}项待处理\n`;
+      } else if (fn.name.includes('Violation')) {
+        report += `${data.total>0?'⚠️':'✅'} 违规：${data.total}次（未戴口罩${data.types.noMask}、未戴帽${data.types.noHat}、吸烟${data.types.smoking}）\n`;
+      }
+    }
+    report += '\n📋 AI 建议：整体食安状况良好，建议关注未整改项和高频违规类型。';
+    addMsg('agent', report, '🧠 Agent：匹配全部函数 → 并行调用 → 汇总生成');
+  } else {
+    const fn = result.match;
+    const data = fn.demoData('第一食堂');
+    addMsg('system', `🧠 Agent 判断：调用 <span class="fn-name">${fn.name}</span>`);
+
+    let reply = '';
+    if (fn.name.includes('MorningCheck')) {
+      reply = `📊 今日晨检完成率：**${data.rate}%**（${data.done}/${data.total}人）\n\n未完成人员：${data.undone}\n\n💡 建议：提醒${data.undone}尽快完成晨检。`;
+    } else if (fn.name.includes('Fridge')) {
+      reply = '🌡️ 留样冰箱状态：\n\n';
+      data.fridges.forEach(f => {
+        reply += `· ${f.id}：${f.temp} | ${f.status} | 留存${f.days}天\n`;
+      });
+      reply += '\n💡 建议：关注温度偏离项，确保在0-5°C范围。';
+    } else if (fn.name.includes('Inspection')) {
+      reply = `🔍 本月巡检：共${data.totalChecks}项\n\n异常：${data.anomalies}项\n已整改：${data.rectified}项\n待整改：${data.pending}项\n\n💡 建议：优先处理超期未整改项。`;
+    } else if (fn.name.includes('Violation')) {
+      reply = `🚨 违规记录：\n\n未戴口罩：${data.types.noMask}次\n未戴帽子：${data.types.noHat}次\n吸烟：${data.types.smoking}次\n\n💡 建议：加强后厨巡检频次，对高频违规人员约谈。`;
+    }
+    addMsg('agent', reply, `🧠 Agent：匹配到 ${fn.name} → 执行 → LLM 润色输出`);
+  }
+}
+
+function askQuick(q) {
+  document.getElementById('chatInput').value = q;
+  send();
+}
+
+// ===== Init =====
+renderFunctions();
+addMsg('agent', '你好！我是食安管理 AI 助手，已接入食堂数据系统。\n\n你可以问我晨检、留样冰箱、巡检、违规等问题。试试上面的快捷按钮👇');
+</script>
+
+</body>
+</html>
